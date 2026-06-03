@@ -1,0 +1,36 @@
+# Архивы
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.jar
+*.war
+*.ear
+*.rar
+*.7z
+
+# Служебные файлы (опционально, но полезно)
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+
+# Каталоги с результатами сборки (на всякий случай)
+/build/
+/dist/
+/target/
+/out/
+/bin/
+/obj/
+
+# Файлы IDE
+.idea/
+.vscode/
+*.iml
+.project
+.classpath
+.settings/
+.DS_Store
+Thumbs.db

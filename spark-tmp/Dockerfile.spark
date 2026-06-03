@@ -1,0 +1,52 @@
+# Dockerfile.spark
+# Spark 3.5.4 + Python 3.11 + Java 17
+FROM python:3.11-slim-bookworm
+
+USER root
+
+ARG SPARK_VERSION=3.5.4
+ARG HADOOP_VERSION=3
+ENV SPARK_HOME=/opt/spark
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+ENV PATH="${SPARK_HOME}/bin:${SPARK_HOME}/sbin:${JAVA_HOME}/bin:${PATH}"
+ENV PYSPARK_PYTHON=/usr/local/bin/python
+ENV PYSPARK_DRIVER_PYTHON=/usr/local/bin/python
+ENV PYTHONPATH="${SPARK_HOME}/python:${SPARK_HOME}/python/lib/py4j-0.10.9.7-src.zip"
+
+# 1. Системные зависимости + Java 17
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash curl procps netcat-openbsd tini \
+    openjdk-17-jdk-headless \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Spark из локального архива
+COPY spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz /tmp/spark.tgz
+RUN tar -xzf /tmp/spark.tgz -C /opt \
+    && mv /opt/spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION} ${SPARK_HOME} \
+    && rm /tmp/spark.tgz
+
+# 3. Пользователь spark
+RUN useradd -ms /bin/bash -u 185 spark \
+    && mkdir -p ${SPARK_HOME}/logs ${SPARK_HOME}/work-dir \
+    && chown -R spark:spark ${SPARK_HOME}
+
+# 4. Python-зависимости
+RUN pip install --no-cache-dir \
+    pandas \
+    pyarrow \
+    boto3
+
+# 5. JAR'ы
+COPY jars/iceberg-spark-runtime-3.5_2.12-1.5.2.jar  ${SPARK_HOME}/jars/
+COPY jars/iceberg-aws-bundle-1.5.2.jar              ${SPARK_HOME}/jars/
+COPY jars/hadoop-aws-3.3.6.jar                      ${SPARK_HOME}/jars/
+COPY jars/aws-java-sdk-bundle-1.12.262.jar          ${SPARK_HOME}/jars/
+
+RUN chmod 644 ${SPARK_HOME}/jars/iceberg-spark-runtime-3.5_2.12-1.5.2.jar \
+              ${SPARK_HOME}/jars/iceberg-aws-bundle-1.5.2.jar \
+              ${SPARK_HOME}/jars/hadoop-aws-3.3.6.jar \
+              ${SPARK_HOME}/jars/aws-java-sdk-bundle-1.12.262.jar
+
+USER spark
+WORKDIR ${SPARK_HOME}/work-dir
+ENTRYPOINT ["/usr/bin/tini", "--"]

@@ -1,0 +1,54 @@
+FROM python:3.11-slim-bookworm
+
+USER root
+
+ARG SPARK_VERSION=4.1.2
+ARG HADOOP_VERSION=3
+ARG ICEBERG_VERSION=1.11.0
+ENV SPARK_HOME=/opt/spark
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+ENV PATH="${SPARK_HOME}/bin:${SPARK_HOME}/sbin:${JAVA_HOME}/bin:${PATH}"
+ENV PYSPARK_PYTHON=/usr/local/bin/python
+ENV PYSPARK_DRIVER_PYTHON=/usr/local/bin/python
+
+RUN apt-get update && apt-get install -y --no-install-recommends     bash curl procps netcat-openbsd tini openjdk-17-jdk-headless     && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash \
+    curl \
+    wget \
+    netcat-openbsd \
+    telnet \
+    dnsutils \
+    iproute2 \
+    iputils-ping \
+    net-tools \
+    traceroute \
+    procps \
+    psmisc \
+    lsof \
+    strace \
+    tcpdump \
+    jq \
+    less \
+    vim \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz /tmp/spark.tgz
+RUN tar -xzf /tmp/spark.tgz -C /opt     && mv /opt/spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION} ${SPARK_HOME}     && rm /tmp/spark.tgz
+
+RUN useradd -ms /bin/bash -u 185 spark     && mkdir -p ${SPARK_HOME}/logs ${SPARK_HOME}/work-dir     && chown -R spark:spark ${SPARK_HOME}
+
+RUN pip install --no-cache-dir pandas pyarrow boto3
+
+COPY jars/iceberg-spark-runtime-4.1_2.13-${ICEBERG_VERSION}.jar ${SPARK_HOME}/jars/
+COPY jars/iceberg-aws-bundle-${ICEBERG_VERSION}.jar ${SPARK_HOME}/jars/
+COPY jars/hadoop-aws-3.4.1.jar ${SPARK_HOME}/jars/
+COPY jars/aws-java-sdk-bundle-1.12.262.jar ${SPARK_HOME}/jars/
+COPY jars/postgresql-42.7.3.jar ${SPARK_HOME}/jars/
+
+RUN chmod 644 ${SPARK_HOME}/jars/*.jar
+
+USER spark
+WORKDIR ${SPARK_HOME}/work-dir
+ENTRYPOINT ["/usr/bin/tini", "--"]
